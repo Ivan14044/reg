@@ -1,0 +1,16 @@
+# Секреты и данные
+.env
+registered_accounts.txt
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
