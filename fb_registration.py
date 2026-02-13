@@ -18,6 +18,7 @@ from selenium.webdriver.support.ui import WebDriverWait, Select
 from selenium.common.exceptions import TimeoutException, WebDriverException
 
 import config
+from proxy_bridge import start_bridge
 
 logger = logging.getLogger(__name__)
 
@@ -40,21 +41,37 @@ def _human_type(driver: webdriver.Chrome, element, text: str):
     _human_delay()
 
 
-# Зарезервировано на будущее: передача proxy в options
-def create_driver(proxy: Optional[str] = None):
-    """Создать Chrome в режиме инкогнито, видимый. proxy пока не используется."""
+def create_driver(proxy: Optional[dict] = None):
+    """Создать Chrome в режиме инкогнито, видимый.
+
+    proxy — dict с полями host/port/user/password или None.
+    Если есть user и password — запускается локальный мост (pproxy), Chrome подключается к 127.0.0.1.
+    Иначе — прямой --proxy-server=socks5://host:port. Протокол в config.PROXY_PROTOCOL.
+    """
     opts = Options()
     opts.add_argument("--incognito")
-    # Видимый режим — не headless
-    # opts.add_argument("--headless")  # не добавляем
     opts.add_argument("--no-sandbox")
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-blink-features=AutomationControlled")
     opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+
+    bridge_stop = None
     if proxy:
-        opts.add_argument("--proxy-server={}".format(proxy))
+        host = proxy.get("host")
+        port = proxy.get("port")
+        user = proxy.get("user") or ""
+        password = proxy.get("password") or ""
+        # Прокси с авторизацией — поднимаем локальный мост
+        if user and password and host and port:
+            local_port, bridge_stop = start_bridge(proxy)
+            opts.add_argument(f"--proxy-server={config.PROXY_PROTOCOL}://127.0.0.1:{local_port}")
+        elif host and port:
+            opts.add_argument(f"--proxy-server={config.PROXY_PROTOCOL}://{host}:{port}")
+
     driver = webdriver.Chrome(options=opts)
     driver.implicitly_wait(3)
+    if bridge_stop is not None:
+        driver._proxy_bridge_stop = bridge_stop
     return driver
 
 

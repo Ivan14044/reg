@@ -10,10 +10,12 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import scrolledtext, font as tkfont
+from tkinter import scrolledtext, font as tkfont, filedialog
 
 # Подгружаем .env до запуска subprocess, чтобы дочерний процесс унаследовал переменные
 from dotenv import load_dotenv
+import config
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(SCRIPT_DIR, ".env"))
 
@@ -49,10 +51,14 @@ class App:
         self.root.geometry("700x500")
 
         self.cwd = SCRIPT_DIR
-        self.env = os.environ.copy()
+        self.base_env = os.environ.copy()
         self._proc = None
         self.read_thread = None
         self.log_queue = queue.Queue()
+
+        # Настройки прокси
+        self.use_proxy_var = tk.BooleanVar(value=False)
+        self.proxy_file_path: str | None = None
 
         # Кнопки
         self.btn_frame = tk.Frame(self.root, padx=10, pady=10)
@@ -80,6 +86,30 @@ class App:
         self.status_label = tk.Label(self.btn_frame, text="Остановлено", fg="gray")
         self.status_label.pack(side=tk.LEFT, padx=20)
 
+        # Блок настроек прокси
+        # В некоторых версиях Tkinter нельзя передавать кортеж в pady, используем одно значение
+        self.proxy_frame = tk.Frame(self.root, padx=10, pady=5)
+        self.proxy_frame.pack(fill=tk.X)
+
+        self.proxy_check = tk.Checkbutton(
+            self.proxy_frame,
+            text="Использовать прокси (SOCKS5, файл ip:port:login:password)",
+            variable=self.use_proxy_var,
+            command=self.on_proxy_toggle,
+        )
+        self.proxy_check.pack(side=tk.LEFT)
+
+        self.proxy_btn = tk.Button(
+            self.proxy_frame,
+            text="Выбрать файл...",
+            command=self.choose_proxy_file,
+            state=tk.DISABLED,
+        )
+        self.proxy_btn.pack(side=tk.LEFT, padx=(10, 0))
+
+        self.proxy_label = tk.Label(self.proxy_frame, text="Файл не выбран", fg="gray")
+        self.proxy_label.pack(side=tk.LEFT, padx=(10, 0))
+
         # Лог
         self.log_label = tk.Label(self.root, text="Лог:", anchor=tk.W)
         self.log_label.pack(fill=tk.X, padx=10, pady=(0, 2))
@@ -102,12 +132,52 @@ class App:
         self.btn_stop.config(state=tk.NORMAL)
         self.status_label.config(text="Запущено", fg="green")
         self.log_queue = queue.Queue()
+
+        # Готовим окружение для subprocess с учётом настроек прокси
+        env = self.base_env.copy()
+        if self.use_proxy_var.get():
+            if self.proxy_file_path:
+                env[config.PROXY_USE_ENV] = "1"
+                env[config.PROXY_FILE_ENV] = self.proxy_file_path
+                self.append_log(f"\n[Прокси: файл {self.proxy_file_path}]\n")
+            else:
+                self.append_log("\n[Ошибка: включены прокси, но файл не выбран]\n")
+                self.btn_start.config(state=tk.NORMAL)
+                self.btn_stop.config(state=tk.DISABLED)
+                self.status_label.config(text="Остановлено", fg="gray")
+                return
+        else:
+            env.pop(config.PROXY_USE_ENV, None)
+            env.pop(config.PROXY_FILE_ENV, None)
+
         self.read_thread = threading.Thread(
             target=run_registration_subprocess,
-            args=(self.log_queue, self.cwd, self.env),
+            args=(self.log_queue, self.cwd, env),
             daemon=True,
         )
         self.read_thread.start()
+
+    def on_proxy_toggle(self):
+        use = self.use_proxy_var.get()
+        if use:
+            self.proxy_btn.config(state=tk.NORMAL)
+        else:
+            self.proxy_btn.config(state=tk.DISABLED)
+            self.proxy_label.config(text="Файл не выбран", fg="gray")
+            self.proxy_file_path = None
+
+    def choose_proxy_file(self):
+        path = filedialog.askopenfilename(
+            title="Выберите файл с прокси",
+            filetypes=[("Текстовые файлы", "*.txt"), ("Все файлы", "*.*")],
+        )
+        if path:
+            self.proxy_file_path = path
+            short = os.path.basename(path)
+            self.proxy_label.config(text=short, fg="black")
+        else:
+            self.proxy_file_path = None
+            self.proxy_label.config(text="Файл не выбран", fg="gray")
 
     def on_stop(self):
         if self._proc is not None:

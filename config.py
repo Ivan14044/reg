@@ -34,3 +34,11 @@ PASSWORD_TO_SUBMIT_DELAY_MIN = 2
 PASSWORD_TO_SUBMIT_DELAY_MAX = 5
 # Ожидание после нажатия «Зарегистрироваться» перед следующими шагами (сек)
 AFTER_SUBMIT_WAIT_SEC = 30
+
+# Прокси
+# Переменная окружения, включающая использование прокси (\"1\"/\"true\"/\"yes\")
+PROXY_USE_ENV = "FB_USE_PROXY"
+# Переменная окружения с путём к файлу списка прокси
+PROXY_FILE_ENV = "FB_PROXY_FILE"
+# Протокол для прокси (по ТЗ socks5)
+PROXY_PROTOCOL = "socks5"

@@ -32,6 +32,9 @@ logging.getLogger("fb_registration").setLevel(logging.INFO)
 logging.getLogger("anymessage").setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Глобальный список прокси, если включено использование прокси
+PROXIES: list[dict] = []
+
 
 def get_token():
     """Токен AnyMessage из переменной окружения."""
@@ -82,6 +85,19 @@ def run_one_attempt(token: str) -> bool:
 
     data = generators.generate_registration_data()
 
+    # Выбор прокси (если список PROXIES не пуст)
+    proxy_cfg = None
+    if PROXIES:
+        proxy_cfg = random.choice(PROXIES)
+        logger.info(
+            "Используем прокси: %s:%s (user=%s)",
+            proxy_cfg.get("host"),
+            proxy_cfg.get("port"),
+            proxy_cfg.get("user") or "-",
+        )
+    else:
+        logger.info("Прокси не используется")
+
     def get_code():
         try:
             logger.info("Ждём письмо от AnyMessage для активации %s", activation_id)
@@ -99,7 +115,7 @@ def run_one_attempt(token: str) -> bool:
 
     driver = None
     try:
-        driver = fb_registration.create_driver(proxy=None)
+        driver = fb_registration.create_driver(proxy=proxy_cfg)
         result = fb_registration.register_facebook(
             driver,
             email=email,
@@ -122,14 +138,70 @@ def run_one_attempt(token: str) -> bool:
     finally:
         if driver:
             try:
+                getattr(driver, "_proxy_bridge_stop", lambda: None)()
+            except Exception:
+                pass
+            try:
                 driver.quit()
             except Exception:
                 pass
 
 
 def main():
+    global PROXIES
+
     token = get_token()
-    logger.info("Запуск. Остановка: Ctrl+C. Пауза между попытками: %s сек.", config.DELAY_BETWEEN_ATTEMPTS_SEC)
+
+    # Инициализация списка прокси по переменным окружения (если включено использование)
+    use_proxy_env = os.environ.get(config.PROXY_USE_ENV, "").strip().lower()
+    proxy_file = os.environ.get(config.PROXY_FILE_ENV, "").strip()
+    use_proxy = use_proxy_env in ("1", "true", "yes")
+    if use_proxy and proxy_file:
+        try:
+            path = proxy_file
+            if not os.path.isabs(path):
+                path = os.path.join(config.SCRIPT_DIR, path)
+            if not os.path.exists(path):
+                logger.warning("Прокси включены, но файл не найден: %s", path)
+            else:
+                proxies: list[dict] = []
+                with open(path, "r", encoding="utf-8") as f:
+                    for raw in f:
+                        line = raw.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        parts = line.split(":")
+                        if len(parts) < 4:
+                            logger.warning("Строка прокси пропущена (ожидается ip:port:login:password): %s", line)
+                            continue
+                        host = parts[0]
+                        port = parts[1]
+                        user = parts[2]
+                        password = ":".join(parts[3:])
+                        proxies.append(
+                            {
+                                "host": host,
+                                "port": port,
+                                "user": user,
+                                "password": password,
+                                "raw": line,
+                            }
+                        )
+                if proxies:
+                    PROXIES = proxies
+                    logger.info("Загружено прокси: %d шт. из файла %s", len(PROXIES), path)
+                else:
+                    logger.warning("Файл прокси %s не содержит валидных записей, работаем без прокси", path)
+        except Exception as e:
+            logger.warning("Ошибка при загрузке списка прокси из файла %s: %s", proxy_file, e)
+    else:
+        if use_proxy and not proxy_file:
+            logger.warning("Прокси включены (%s=%s), но путь к файлу не задан (%s)", config.PROXY_USE_ENV, use_proxy_env, config.PROXY_FILE_ENV)
+
+    logger.info(
+        "Запуск. Остановка: Ctrl+C. Пауза между попытками: %s сек.",
+        config.DELAY_BETWEEN_ATTEMPTS_SEC,
+    )
     try:
         first = True  # после первой попытки паузу не делаем
         while True:
