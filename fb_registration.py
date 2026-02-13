@@ -13,6 +13,7 @@ from typing import Optional
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait, Select
 from selenium.common.exceptions import TimeoutException, WebDriverException
@@ -28,16 +29,42 @@ def _human_delay():
     time.sleep(random.uniform(config.HUMAN_DELAY_MIN, config.HUMAN_DELAY_MAX))
 
 
+# Соседи клавиш на QWERTY (латиница, для имитации опечаток)
+_KEYBOARD_NEIGHBORS = {
+    "q": "wa", "w": "qeas", "e": "wrsd", "r": "etdf", "t": "ryfg", "y": "tugh", "u": "yihj", "i": "uojk", "o": "ipkl", "p": "ol",
+    "a": "qwsx", "s": "weadxz", "d": "ersfc", "f": "rtdgv", "g": "tyfhvb", "h": "yugjbn", "j": "uihknm", "k": "iojlm", "l": "opk",
+    "z": "asx", "x": "sdzc", "c": "dfxv", "v": "fgcb", "b": "ghvn", "n": "hjbm", "m": "jkn",
+}
+
+
 def _human_type(driver: webdriver.Chrome, element, text: str):
-    """Ввод текста посимвольно с паузой, скролл к полю и фокус."""
+    """Ввод текста посимвольно с паузой, скролл к полю и фокус. При TYPOS_ENABLED — изредка имитация опечатки."""
     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", element)
     time.sleep(random.uniform(0.1, 0.25))
     element.click()
     element.clear()
     _human_delay()
-    for ch in text:
-        element.send_keys(ch)
-        time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
+    if config.TYPOS_ENABLED:
+        typo_prob = getattr(config, "TYPOS_PROBABILITY_PER_CHAR", 0.015)
+        pause_min = getattr(config, "TYPOS_PAUSE_AFTER_MISTAKE_MIN", 0.2)
+        pause_max = getattr(config, "TYPOS_PAUSE_AFTER_MISTAKE_MAX", 0.6)
+        for ch in text:
+            neighbors = _KEYBOARD_NEIGHBORS.get(ch.lower())
+            if neighbors and random.random() < typo_prob:
+                wrong = random.choice(neighbors)
+                if ch.isupper():
+                    wrong = wrong.upper()
+                element.send_keys(wrong)
+                time.sleep(random.uniform(pause_min, pause_max))
+                element.send_keys(Keys.BACKSPACE)
+                element.send_keys(ch)
+            else:
+                element.send_keys(ch)
+            time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
+    else:
+        for ch in text:
+            element.send_keys(ch)
+            time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
     _human_delay()
 
 
@@ -156,6 +183,124 @@ def _select_female(driver: webdriver.Chrome):
         pass
 
 
+def _delay_between_fields():
+    """Пауза перед следующим полем; изредка — длинная «думающая» пауза."""
+    time.sleep(random.uniform(config.DELAY_BETWEEN_FIELDS_MIN, config.DELAY_BETWEEN_FIELDS_MAX))
+    if random.random() < getattr(config, "DELAY_OCCASIONAL_THINK_PROB", 0.15):
+        time.sleep(random.uniform(config.DELAY_OCCASIONAL_THINK_MIN, config.DELAY_OCCASIONAL_THINK_MAX))
+
+
+def _step_firstname(driver, data, wait) -> bool:
+    """Шаг: ввод имени."""
+    fn = _find_input(driver, ["firstname"], ["First name", "Имя"])
+    if not fn:
+        fn = wait.until(EC.presence_of_element_located((By.NAME, "firstname")))
+    _human_type(driver, fn, data["first_name"])
+    logger.info("Имя введено")
+    return True
+
+
+def _step_lastname(driver, data, wait) -> bool:
+    """Шаг: ввод фамилии."""
+    ln = _find_input(driver, ["lastname"], ["Last name", "Фамилия"])
+    if not ln:
+        ln = driver.find_element(By.NAME, "lastname")
+    _human_type(driver, ln, data["last_name"])
+    logger.info("Фамилия введена")
+    return True
+
+
+def _step_birthday(driver, data, wait) -> bool:
+    """Шаг: выбор даты рождения."""
+    _select_birthday(driver, data["birth_day"], data["birth_month"], data["birth_year"])
+    logger.info("Дата рождения выбрана")
+    return True
+
+
+def _step_gender(driver, data, wait) -> bool:
+    """Шаг: выбор пола (женский)."""
+    _select_female(driver)
+    _human_delay()
+    logger.info("Пол выбран")
+    return True
+
+
+def _step_password(driver, data, wait) -> bool:
+    """Шаг: ввод пароля."""
+    time.sleep(0.5)
+    pwd_el = None
+    pwd_selector_used = None
+    selectors = [
+        (By.XPATH, "//form[@id='reg']//input[@name='reg_passwd__']", "form#reg input[name=reg_passwd__]"),
+        (By.XPATH, "//form[@id='reg']//input[@type='password']", "form#reg input[type=password]"),
+        (By.XPATH, "//form[@id='reg']//input[@id='password_step_input']", "form#reg #password_step_input"),
+        (By.CSS_SELECTOR, "form#reg input#password_step_input", "#password_step_input в form#reg"),
+        (By.CSS_SELECTOR, "form#reg input[name=reg_passwd__]", "form#reg input reg_passwd__"),
+        (By.ID, "password_step_input", "id=password_step_input"),
+        (By.NAME, "reg_passwd__", "name=reg_passwd__"),
+    ]
+    for by, val, desc in selectors:
+        try:
+            if by in (By.XPATH, By.CSS_SELECTOR):
+                elements = driver.find_elements(by, val)
+            else:
+                elements = [driver.find_element(by, val)] if driver.find_elements(by, val) else []
+            for el in elements:
+                try:
+                    if el.is_displayed():
+                        pwd_el = el
+                        pwd_selector_used = desc
+                        break
+                except Exception:
+                    continue
+                if pwd_el:
+                    break
+            if pwd_el:
+                break
+        except Exception:
+            continue
+    if not pwd_el:
+        logger.warning("Завершаем поток: поле пароля не найдено ни одним селектором (form#reg и др.)")
+        return False
+    logger.info("Поле пароля найдено: %s", pwd_selector_used)
+    _human_type(driver, pwd_el, data["password"])
+    try:
+        driver.execute_script(
+            "arguments[0].dispatchEvent(new Event('input', { bubbles: true }));"
+            "arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
+            pwd_el,
+        )
+    except Exception:
+        pass
+    logger.info("Пароль введён")
+    return True
+
+
+def _step_email(driver, data, wait) -> bool:
+    """Шаг: ввод email и при наличии — подтверждение email."""
+    reg_email = _find_input(
+        driver,
+        ["reg_email__"],
+        ["Mobile number or email", "Номер мобильного телефона или эл. адрес", "Email or phone number"],
+    )
+    if not reg_email:
+        reg_email = driver.find_element(By.NAME, "reg_email__")
+    _human_type(driver, reg_email, data["email"])
+    logger.info("Email введён")
+    time.sleep(0.5)
+    try:
+        reg_conf = _find_input(driver, ["reg_email_confirmation__"], [])
+        if reg_conf and reg_conf.is_displayed():
+            _human_type(driver, reg_conf, data["email"])
+    except Exception:
+        pass
+    return True
+
+
+# Шаги заполнения формы (порядок рандомизируется, кнопка — всегда последняя)
+_ORDERABLE_STEPS = [_step_firstname, _step_lastname, _step_birthday, _step_gender, _step_password, _step_email]
+
+
 def register_facebook(
     driver: webdriver.Chrome,
     email: str,
@@ -179,118 +324,33 @@ def register_facebook(
         _human_delay()
         logger.info("Форма регистрации открыта, начинаем заполнение")
 
-        # Порядок как у человека: имя → фамилия → дата рождения → пол → email → пароль
+        data = {
+            "first_name": first_name,
+            "last_name": last_name,
+            "birth_day": birth_day,
+            "birth_month": birth_month,
+            "birth_year": birth_year,
+            "password": password,
+            "email": email,
+        }
 
-        # 1. Имя
-        fn = _find_input(driver, ["firstname"], ["First name", "Имя"])
-        if not fn:
-            fn = wait.until(EC.presence_of_element_located((By.NAME, "firstname")))
-        _human_type(driver, fn, first_name)
-        logger.info("Имя введено")
-
-        # 2. Фамилия
-        ln = _find_input(driver, ["lastname"], ["Last name", "Фамилия"])
-        if not ln:
-            ln = driver.find_element(By.NAME, "lastname")
-        _human_type(driver, ln, last_name)
-        logger.info("Фамилия введена")
-
-        # 3. Дата рождения (день, месяц, год)
-        _select_birthday(driver, birth_day, birth_month, birth_year)
-        logger.info("Дата рождения выбрана")
-
-        # 4. Пол — женский
-        _select_female(driver)
-        _human_delay()
-        logger.info("Пол выбран")
-
-        # 5. Пароль — сначала пароль, потом email (порядок как у пользователя)
-        wait = WebDriverWait(driver, config.ELEMENT_WAIT_TIMEOUT)
-        time.sleep(0.5)
-        pwd_el = None
-        pwd_selector_used = None
-        # Сначала ищем внутри form#reg, чтобы не взять поле из другого блока
-        selectors = [
-            (By.XPATH, "//form[@id='reg']//input[@name='reg_passwd__']", "form#reg input[name=reg_passwd__]"),
-            (By.XPATH, "//form[@id='reg']//input[@type='password']", "form#reg input[type=password]"),
-            (By.XPATH, "//form[@id='reg']//input[@id='password_step_input']", "form#reg #password_step_input"),
-            (By.CSS_SELECTOR, "form#reg input#password_step_input", "#password_step_input в form#reg"),
-            (By.CSS_SELECTOR, "form#reg input[name=reg_passwd__]", "form#reg input reg_passwd__"),
-            (By.ID, "password_step_input", "id=password_step_input"),
-            (By.NAME, "reg_passwd__", "name=reg_passwd__"),
-        ]
-        for by, val, desc in selectors:
+        # Рандомный порядок полей: перемешиваем шаги, кнопка — всегда в конце
+        steps = list(_ORDERABLE_STEPS)
+        random.shuffle(steps)
+        for i, step_fn in enumerate(steps):
+            if i > 0:
+                _delay_between_fields()
             try:
-                if by in (By.XPATH, By.CSS_SELECTOR):
-                    elements = driver.find_elements(by, val)
-                else:
-                    elements = [driver.find_element(by, val)] if driver.find_elements(by, val) else []
-                for el in elements:
-                    try:
-                        if el.is_displayed():
-                            pwd_el = el
-                            pwd_selector_used = desc
-                            break
-                    except Exception:
-                        continue
-                if pwd_el:
-                    break
+                if not step_fn(driver, data, wait):
+                    return None
             except Exception as e:
-                logger.debug("Селектор %s: %s", desc, e)
-                continue
-        if not pwd_el:
-            logger.warning("Завершаем поток: поле пароля не найдено ни одним селектором (form#reg и др.)")
-            return None
-        logger.info("Поле пароля найдено: %s", pwd_selector_used)
-        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pwd_el)
-        time.sleep(0.4)
-        try:
-            pwd_el.click()
-        except Exception:
-            driver.execute_script("arguments[0].focus(); arguments[0].click();", pwd_el)
-        _human_delay()
-        try:
-            pwd_el.clear()
-        except Exception:
-            driver.execute_script("arguments[0].value = '';", pwd_el)
-        _human_delay()
-        logger.info("Ввод пароля (%d символов)...", len(password))
-        for ch in password:
-            pwd_el.send_keys(ch)
-            time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
-        _human_delay()
-        try:
-            driver.execute_script(
-                "arguments[0].dispatchEvent(new Event('input', { bubbles: true }));"
-                "arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
-                pwd_el,
-            )
-        except Exception:
-            pass
-        logger.info("Пароль введён")
+                logger.exception("Шаг заполнения завершился ошибкой: %s", e)
+                return None
 
-        # 6. Email / телефон (после пароля)
-        reg_email = _find_input(
-            driver,
-            ["reg_email__"],
-            ["Mobile number or email", "Номер мобильного телефона или эл. адрес", "Email or phone number"],
-        )
-        if not reg_email:
-            reg_email = driver.find_element(By.NAME, "reg_email__")
-        _human_type(driver, reg_email, email)
-        logger.info("Email введён")
-        time.sleep(0.5)
-        try:
-            reg_conf = _find_input(driver, ["reg_email_confirmation__"], [])
-            if reg_conf and reg_conf.is_displayed():
-                _human_type(driver, reg_conf, email)
-        except Exception:
-            pass
-
-        # Пауза 2–5 сек перед нажатием кнопки (как человек)
+        # Пауза перед нажатием кнопки (как человек)
         time.sleep(random.uniform(config.PASSWORD_TO_SUBMIT_DELAY_MIN, config.PASSWORD_TO_SUBMIT_DELAY_MAX))
 
-        # 7. Кнопка «Зарегистрироваться» (form#reg button[name=websubmit])
+        # Кнопка «Зарегистрироваться» (form#reg button[name=websubmit])
         logger.info("Ищем кнопку отправки в form#reg...")
         btn = None
         for by, val in [

@@ -5,12 +5,24 @@ import random
 from datetime import datetime, timedelta
 
 
-# Списки женских имён и фамилий (латиница, подходят для Facebook)
+# Списки женских имён и фамилий (латиница, подходят для Facebook). Расширенные пулы для рандомизации.
 FEMALE_FIRST_NAMES = [
     "Emma", "Olivia", "Ava", "Sophia", "Isabella", "Mia", "Charlotte", "Amelia",
     "Harper", "Evelyn", "Abigail", "Emily", "Ella", "Elizabeth", "Camila",
     "Luna", "Sofia", "Avery", "Mila", "Aria", "Scarlett", "Penelope", "Layla",
     "Chloe", "Victoria", "Madison", "Eleanor", "Grace", "Nora", "Riley",
+    "Zoey", "Hannah", "Hazel", "Lily", "Violet", "Lillian", "Zoe", "Stella",
+    "Aurora", "Natalie", "Emilia", "Everly", "Leah", "Addison", "Lucy", "Anna",
+    "Caroline", "Genesis", "Aaliyah", "Kennedy", "Kinsley", "Allison", "Maya",
+    "Sarah", "Madelyn", "Adeline", "Alexa", "Ariana", "Elena", "Gabriella",
+    "Naomi", "Alice", "Sadie", "Hailey", "Eva", "Emery", "Autumn", "Quinn",
+    "Nevaeh", "Piper", "Ruby", "Serenity", "Willow", "Reese", "Eden", "Eliana",
+    "Cora", "Lydia", "Aubrey", "Arianna", "Elise", "Peyton", "Claire", "Ivy",
+    "Reagan", "Hadley", "Bella", "Skylar", "Paisley", "Ellie", "Katherine",
+    "Sophie", "Josephine", "Emerson", "Adalynn", "Natalia", "Brooklyn", "Vivian",
+    "Madeline", "Brielle", "Rylee", "Jade", "Athena", "Liliana", "Khloe",
+    "Alexandra", "Isla", "Eden", "Valentina", "Arya", "Clara", "Melanie",
+    "Mackenzie", "Reagan", "Adalyn", "Lyla", "Alina", "Kylie", "Alyssa",
 ]
 
 FEMALE_LAST_NAMES = [
@@ -18,6 +30,23 @@ FEMALE_LAST_NAMES = [
     "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson",
     "Thomas", "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson",
     "White", "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson",
+    "Walker", "Young", "Allen", "King", "Wright", "Scott", "Torres", "Nguyen",
+    "Hill", "Flores", "Green", "Adams", "Nelson", "Baker", "Hall", "Rivera",
+    "Campbell", "Mitchell", "Carter", "Roberts", "Gomez", "Phillips", "Evans",
+    "Turner", "Diaz", "Parker", "Cruz", "Edwards", "Collins", "Reyes", "Stewart",
+    "Morris", "Morales", "Murphy", "Cook", "Rogers", "Gutierrez", "Ortiz",
+    "Morgan", "Cooper", "Peterson", "Bailey", "Reed", "Kelly", "Howard",
+    "Ramos", "Kim", "Cox", "Ward", "Richardson", "Watson", "Brooks", "Chavez",
+    "Wood", "James", "Bennett", "Gray", "Mendoza", "Ruiz", "Hughes", "Price",
+    "Alvarez", "Castillo", "Sanders", "Patel", "Myers", "Long", "Ross", "Foster",
+    "Jimenez", "Powell", "Jenkins", "Perry", "Russell", "Sullivan", "Bell",
+    "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher", "Vasquez",
+    "Simmons", "Romero", "Jordan", "Alexander", "Riley", "Griffin", "Diaz",
+    "Hayes", "Myers", "Ford", "Hamilton", "Graham", "Sullivan", "Wallace",
+    "Woods", "Cole", "West", "Jordan", "Owens", "Reynolds", "Fisher", "Ellis",
+    "Harrison", "Gibson", "McDonald", "Cruz", "Marshall", "Ortiz", "Gomez",
+    "Murray", "Freeman", "Wells", "Webb", "Simpson", "Stevens", "Tucker",
+    "Porter", "Hunter", "Hicks", "Crawford", "Boyd", "Mason", "Morales",
 ]
 
 
