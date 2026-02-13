@@ -60,6 +60,17 @@ class App:
         self.use_proxy_var = tk.BooleanVar(value=False)
         self.proxy_file_path: str | None = None
 
+        # Домены для почты (через запятую; пусто = все доступные)
+        self.domains_frame = tk.Frame(self.root, padx=10, pady=5)
+        self.domains_frame.pack(fill=tk.X)
+        self.domains_label = tk.Label(
+            self.domains_frame,
+            text="Домены для почты (через запятую, пусто = все доступные):",
+        )
+        self.domains_label.pack(side=tk.LEFT)
+        self.domains_entry = tk.Entry(self.domains_frame, width=50)
+        self.domains_entry.pack(side=tk.LEFT, padx=(10, 0), fill=tk.X, expand=True)
+
         # Кнопки
         self.btn_frame = tk.Frame(self.root, padx=10, pady=10)
         self.btn_frame.pack(fill=tk.X)
@@ -133,8 +144,14 @@ class App:
         self.status_label.config(text="Запущено", fg="green")
         self.log_queue = queue.Queue()
 
-        # Готовим окружение для subprocess с учётом настроек прокси
+        # Готовим окружение для subprocess (прокси и домены почты)
         env = self.base_env.copy()
+        domains_val = self.domains_entry.get().strip()
+        if domains_val:
+            env[config.FB_EMAIL_DOMAINS_ENV] = domains_val
+            self.append_log(f"\n[Домены почты: {domains_val[:60]}{'…' if len(domains_val) > 60 else ''}]\n")
+        else:
+            env.pop(config.FB_EMAIL_DOMAINS_ENV, None)
         if self.use_proxy_var.get():
             if self.proxy_file_path:
                 env[config.PROXY_USE_ENV] = "1"

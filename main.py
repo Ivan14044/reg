@@ -72,6 +72,21 @@ def run_one_attempt(token: str) -> bool:
                 domains.append(d)
             if isinstance(info, (int, float)) and info > 0:
                 domains.append(d)
+        # Если в окружении заданы домены — используем только их (пересечение с доступными)
+        domains_env = os.environ.get(config.FB_EMAIL_DOMAINS_ENV, "").strip()
+        if domains_env:
+            user_domains = [s.strip() for s in domains_env.split(",") if s.strip()]
+            if user_domains:
+                domains = [d for d in domains if d in user_domains]
+            if not domains:
+                if user_domains:
+                    logger.warning(
+                        "AnyMessage: указанные домены недоступны или не найдены (задано: %s)",
+                        domains_env[:80] + ("..." if len(domains_env) > 80 else ""),
+                    )
+                else:
+                    logger.warning("AnyMessage: в списке доменов не указано ни одного имени")
+                return False
         if not domains:
             logger.warning("AnyMessage: нет доступных доменов для %s", config.ANYMESSAGE_SITE)
             return False

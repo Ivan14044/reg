@@ -42,3 +42,6 @@ PROXY_USE_ENV = "FB_USE_PROXY"
 PROXY_FILE_ENV = "FB_PROXY_FILE"
 # Протокол для прокси (по ТЗ socks5)
 PROXY_PROTOCOL = "socks5"
+
+# Домены для почты: переменная окружения, список через запятую (пусто = все доступные)
+FB_EMAIL_DOMAINS_ENV = "FB_EMAIL_DOMAINS"
