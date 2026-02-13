@@ -71,6 +71,21 @@ class App:
         self.domains_entry = tk.Entry(self.domains_frame, width=50)
         self.domains_entry.pack(side=tk.LEFT, padx=(10, 0), fill=tk.X, expand=True)
 
+        # Количество одновременных потоков (1–10)
+        self.threads_frame = tk.Frame(self.root, padx=10, pady=5)
+        self.threads_frame.pack(fill=tk.X)
+        self.threads_label = tk.Label(self.threads_frame, text="Количество потоков:")
+        self.threads_label.pack(side=tk.LEFT)
+        self.threads_var = tk.StringVar(value="1")
+        self.threads_spin = tk.Spinbox(
+            self.threads_frame,
+            from_=config.FB_THREADS_MIN,
+            to=config.FB_THREADS_MAX,
+            textvariable=self.threads_var,
+            width=5,
+        )
+        self.threads_spin.pack(side=tk.LEFT, padx=(10, 0))
+
         # Кнопки
         self.btn_frame = tk.Frame(self.root, padx=10, pady=10)
         self.btn_frame.pack(fill=tk.X)
@@ -144,8 +159,18 @@ class App:
         self.status_label.config(text="Запущено", fg="green")
         self.log_queue = queue.Queue()
 
-        # Готовим окружение для subprocess (прокси и домены почты)
+        # Готовим окружение для subprocess (прокси, домены, потоки)
         env = self.base_env.copy()
+        try:
+            n_threads = max(
+                config.FB_THREADS_MIN,
+                min(config.FB_THREADS_MAX, int(self.threads_var.get().strip() or "1")),
+            )
+        except (ValueError, TypeError):
+            n_threads = 1
+        env[config.FB_THREADS_ENV] = str(n_threads)
+        if n_threads > 1:
+            self.append_log(f"\n[Потоков: {n_threads}]\n")
         domains_val = self.domains_entry.get().strip()
         if domains_val:
             env[config.FB_EMAIL_DOMAINS_ENV] = domains_val

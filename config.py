@@ -58,3 +58,8 @@ PROXY_PROTOCOL = "socks5"
 
 # Домены для почты: переменная окружения, список через запятую (пусто = все доступные)
 FB_EMAIL_DOMAINS_ENV = "FB_EMAIL_DOMAINS"
+
+# Количество одновременных потоков регистрации (1–10), переменная окружения
+FB_THREADS_ENV = "FB_THREADS"
+FB_THREADS_MIN = 1
+FB_THREADS_MAX = 10

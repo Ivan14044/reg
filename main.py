@@ -8,7 +8,9 @@
 import logging
 import os
 import random
+import signal
 import sys
+import threading
 import time
 
 from dotenv import load_dotenv
@@ -35,6 +37,9 @@ logger = logging.getLogger(__name__)
 # Глобальный список прокси, если включено использование прокси
 PROXIES: list[dict] = []
 
+# Блокировка записи в файл при многопоточном режиме
+_file_lock = threading.Lock()
+
 
 def get_token():
     """Токен AnyMessage из переменной окружения."""
@@ -46,14 +51,15 @@ def get_token():
 
 
 def save_account(login: str, password: str, cookies: list):
-    """Дописать одну строку в registered_accounts.txt: логин|пароль|куки_json."""
+    """Дописать одну строку в registered_accounts.txt: логин|пароль|куки_json. Потокобезопасно."""
     line = "{}|{}|{}\n".format(
         login,
         password,
         fb_registration.cookies_to_json_line(cookies),
     )
-    with open(config.REGISTERED_ACCOUNTS_FILE, "a", encoding="utf-8") as f:
-        f.write(line)
+    with _file_lock:
+        with open(config.REGISTERED_ACCOUNTS_FILE, "a", encoding="utf-8") as f:
+            f.write(line)
     logger.info("Аккаунт сохранён: %s", login)
 
 
@@ -162,6 +168,23 @@ def run_one_attempt(token: str) -> bool:
                 pass
 
 
+def _worker(token: str, stop_event: threading.Event) -> None:
+    """Один поток: цикл попыток регистрации до остановки."""
+    first = True
+    while not stop_event.is_set():
+        run_one_attempt(token)
+        if first:
+            first = False
+            continue
+        # Пауза между попытками, проверяем stop_event каждые 0.5 сек для быстрого выхода
+        delay_sec = config.DELAY_BETWEEN_ATTEMPTS_SEC
+        logger.info("Пауза %s сек.", delay_sec)
+        elapsed = 0.0
+        while elapsed < delay_sec and not stop_event.is_set():
+            time.sleep(min(0.5, delay_sec - elapsed))
+            elapsed += 0.5
+
+
 def main():
     global PROXIES
 
@@ -213,21 +236,55 @@ def main():
         if use_proxy and not proxy_file:
             logger.warning("Прокси включены (%s=%s), но путь к файлу не задан (%s)", config.PROXY_USE_ENV, use_proxy_env, config.PROXY_FILE_ENV)
 
+    # Количество потоков из окружения (1–10)
+    try:
+        n_val = os.environ.get(config.FB_THREADS_ENV, "1") or "1"
+        n_threads = max(config.FB_THREADS_MIN, min(config.FB_THREADS_MAX, int(n_val)))
+    except (ValueError, TypeError):
+        n_threads = 1
     logger.info(
-        "Запуск. Остановка: Ctrl+C. Пауза между попытками: %s сек.",
+        "Запуск. Потоков: %s. Остановка: Ctrl+C или кнопка. Пауза между попытками: %s сек.",
+        n_threads,
         config.DELAY_BETWEEN_ATTEMPTS_SEC,
     )
+    if n_threads == 1:
+        try:
+            first = True
+            while True:
+                run_one_attempt(token)
+                if first:
+                    first = False
+                    continue
+                logger.info("Пауза %s сек.", config.DELAY_BETWEEN_ATTEMPTS_SEC)
+                time.sleep(config.DELAY_BETWEEN_ATTEMPTS_SEC)
+        except KeyboardInterrupt:
+            logger.info("Остановлено пользователем")
+        return
+
+    # Многопоточный режим: N воркеров, остановка по SIGTERM (кнопка в GUI)
+    stop_event = threading.Event()
+
+    def _on_stop(signum, frame):
+        stop_event.set()
+        logger.info("Получен сигнал остановки, завершаем потоки...")
+
     try:
-        first = True  # после первой попытки паузу не делаем
-        while True:
-            run_one_attempt(token)
-            if first:
-                first = False
-                continue
-            logger.info("Пауза %s сек.", config.DELAY_BETWEEN_ATTEMPTS_SEC)
-            time.sleep(config.DELAY_BETWEEN_ATTEMPTS_SEC)
-    except KeyboardInterrupt:
-        logger.info("Остановлено пользователем")
+        signal.signal(signal.SIGTERM, _on_stop)
+    except (ValueError, OSError):
+        pass  # SIGTERM может быть недоступен в некоторых окружениях (например Windows)
+    try:
+        signal.signal(signal.SIGINT, _on_stop)
+    except (ValueError, OSError):
+        pass
+
+    threads = []
+    for _ in range(n_threads):
+        t = threading.Thread(target=_worker, args=(token, stop_event), daemon=False)
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join()
+    logger.info("Все потоки завершены")
 
 
 if __name__ == "__main__":
