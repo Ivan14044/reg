@@ -5,6 +5,7 @@
 """
 
 import json
+import logging
 import random
 import time
 from typing import Optional
@@ -17,6 +18,8 @@ from selenium.webdriver.support.ui import WebDriverWait, Select
 from selenium.common.exceptions import TimeoutException, WebDriverException
 
 import config
+
+logger = logging.getLogger(__name__)
 
 
 def _human_delay():
@@ -157,6 +160,7 @@ def register_facebook(
         driver.get(config.FB_SIGNUP_URL)
         wait = WebDriverWait(driver, config.ELEMENT_WAIT_TIMEOUT)
         _human_delay()
+        logger.info("Форма регистрации открыта, начинаем заполнение")
 
         # Порядок как у человека: имя → фамилия → дата рождения → пол → email → пароль
 
@@ -165,21 +169,90 @@ def register_facebook(
         if not fn:
             fn = wait.until(EC.presence_of_element_located((By.NAME, "firstname")))
         _human_type(driver, fn, first_name)
+        logger.info("Имя введено")
 
         # 2. Фамилия
         ln = _find_input(driver, ["lastname"], ["Last name", "Фамилия"])
         if not ln:
             ln = driver.find_element(By.NAME, "lastname")
         _human_type(driver, ln, last_name)
+        logger.info("Фамилия введена")
 
         # 3. Дата рождения (день, месяц, год)
         _select_birthday(driver, birth_day, birth_month, birth_year)
+        logger.info("Дата рождения выбрана")
 
         # 4. Пол — женский
         _select_female(driver)
         _human_delay()
+        logger.info("Пол выбран")
 
-        # 5. Email / телефон
+        # 5. Пароль — сначала пароль, потом email (порядок как у пользователя)
+        wait = WebDriverWait(driver, config.ELEMENT_WAIT_TIMEOUT)
+        time.sleep(0.5)
+        pwd_el = None
+        pwd_selector_used = None
+        # Сначала ищем внутри form#reg, чтобы не взять поле из другого блока
+        selectors = [
+            (By.XPATH, "//form[@id='reg']//input[@name='reg_passwd__']", "form#reg input[name=reg_passwd__]"),
+            (By.XPATH, "//form[@id='reg']//input[@type='password']", "form#reg input[type=password]"),
+            (By.XPATH, "//form[@id='reg']//input[@id='password_step_input']", "form#reg #password_step_input"),
+            (By.CSS_SELECTOR, "form#reg input#password_step_input", "#password_step_input в form#reg"),
+            (By.CSS_SELECTOR, "form#reg input[name=reg_passwd__]", "form#reg input reg_passwd__"),
+            (By.ID, "password_step_input", "id=password_step_input"),
+            (By.NAME, "reg_passwd__", "name=reg_passwd__"),
+        ]
+        for by, val, desc in selectors:
+            try:
+                if by in (By.XPATH, By.CSS_SELECTOR):
+                    elements = driver.find_elements(by, val)
+                else:
+                    elements = [driver.find_element(by, val)] if driver.find_elements(by, val) else []
+                for el in elements:
+                    try:
+                        if el.is_displayed():
+                            pwd_el = el
+                            pwd_selector_used = desc
+                            break
+                    except Exception:
+                        continue
+                if pwd_el:
+                    break
+            except Exception as e:
+                logger.debug("Селектор %s: %s", desc, e)
+                continue
+        if not pwd_el:
+            logger.warning("Завершаем поток: поле пароля не найдено ни одним селектором (form#reg и др.)")
+            return None
+        logger.info("Поле пароля найдено: %s", pwd_selector_used)
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pwd_el)
+        time.sleep(0.4)
+        try:
+            pwd_el.click()
+        except Exception:
+            driver.execute_script("arguments[0].focus(); arguments[0].click();", pwd_el)
+        _human_delay()
+        try:
+            pwd_el.clear()
+        except Exception:
+            driver.execute_script("arguments[0].value = '';", pwd_el)
+        _human_delay()
+        logger.info("Ввод пароля (%d символов)...", len(password))
+        for ch in password:
+            pwd_el.send_keys(ch)
+            time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
+        _human_delay()
+        try:
+            driver.execute_script(
+                "arguments[0].dispatchEvent(new Event('input', { bubbles: true }));"
+                "arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
+                pwd_el,
+            )
+        except Exception:
+            pass
+        logger.info("Пароль введён")
+
+        # 6. Email / телефон (после пароля)
         reg_email = _find_input(
             driver,
             ["reg_email__"],
@@ -188,109 +261,140 @@ def register_facebook(
         if not reg_email:
             reg_email = driver.find_element(By.NAME, "reg_email__")
         _human_type(driver, reg_email, email)
-
-        # 6. Подтверждение email (если появилось поле)
+        logger.info("Email введён")
         time.sleep(0.5)
-        reg_conf = _find_input(driver, ["reg_email_confirmation__"], [])
-        if reg_conf:
-            _human_type(driver, reg_conf, email)
-
-        # 7. Пароль — ждём появления и видимости поля (после почты форма может обновляться)
-        pwd_el = None
-        wait = WebDriverWait(driver, config.ELEMENT_WAIT_TIMEOUT)
-        for by, val in [
-            (By.ID, "password_step_input"),
-            (By.NAME, "reg_passwd__"),
-            (By.CSS_SELECTOR, "input[data-type='password'][name='reg_passwd__']"),
-            (By.CSS_SELECTOR, "input[aria-label='Новый пароль']"),
-        ]:
-            try:
-                pwd_el = wait.until(EC.visibility_of_element_located((by, val)))
-                break
-            except Exception:
-                continue
-        if not pwd_el:
-            try:
-                pwd_el = wait.until(EC.presence_of_element_located((By.NAME, "reg_passwd__")))
-            except Exception:
-                pass
-        if not pwd_el:
-            return None
-        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pwd_el)
-        time.sleep(0.3)
-        pwd_el.click()
-        _human_delay()
-        pwd_el.clear()
-        _human_delay()
-        for ch in password:
-            pwd_el.send_keys(ch)
-            time.sleep(random.uniform(config.HUMAN_TYPE_DELAY_MIN, config.HUMAN_TYPE_DELAY_MAX))
-        _human_delay()
+        try:
+            reg_conf = _find_input(driver, ["reg_email_confirmation__"], [])
+            if reg_conf and reg_conf.is_displayed():
+                _human_type(driver, reg_conf, email)
+        except Exception:
+            pass
 
         # Пауза 2–5 сек перед нажатием кнопки (как человек)
         time.sleep(random.uniform(config.PASSWORD_TO_SUBMIT_DELAY_MIN, config.PASSWORD_TO_SUBMIT_DELAY_MAX))
 
-        # 8. Кнопка «Зарегистрироваться» — ждём кликабельности, клик или JS-клик
+        # 7. Кнопка «Зарегистрироваться» (form#reg button[name=websubmit])
+        logger.info("Ищем кнопку отправки в form#reg...")
         btn = None
         for by, val in [
+            (By.XPATH, "//form[@id='reg']//button[@name='websubmit']"),
+            (By.CSS_SELECTOR, "form#reg button[name=websubmit]"),
+            (By.XPATH, "//form[@id='reg']//button[@type='submit']"),
             (By.NAME, "websubmit"),
             (By.CSS_SELECTOR, "button[type='submit'][name='websubmit']"),
-            (By.XPATH, "//button[contains(., 'Зарегистрироваться') or contains(., 'Sign Up')]"),
-            (By.CSS_SELECTOR, "button[type='submit']"),
         ]:
             try:
-                btn = wait.until(EC.element_to_be_clickable((by, val)))
-                break
+                candidates = driver.find_elements(by, val)
+                for b in candidates:
+                    try:
+                        if b.is_displayed() and b.is_enabled():
+                            btn = b
+                            break
+                    except Exception:
+                        continue
+                if btn:
+                    break
             except Exception:
                 continue
         if not btn:
+            logger.warning("Завершаем поток: кнопка «Зарегистрироваться» не найдена в form#reg")
             return None
+        logger.info("Кнопка найдена, клик через JS...")
         driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
         _human_delay()
         try:
-            btn.click()
-        except Exception:
             driver.execute_script("arguments[0].click();", btn)
+        except Exception:
+            try:
+                btn.click()
+            except Exception:
+                driver.execute_script("arguments[0].click();", btn)
+        logger.info("Кнопка нажата")
 
-        # Ожидание 30 сек после отправки формы (далее — по твоим указаниям)
+        # Ожидание 30 сек — смотрим, пропустил ли FB регистрацию или просит код
+        logger.info("Ждём %s сек, проверяем страницу...", config.AFTER_SUBMIT_WAIT_SEC)
         time.sleep(config.AFTER_SUBMIT_WAIT_SEC)
 
-        # Проверка на капчу / security check (EN и RU)
-        page_lower = driver.page_source.lower()
-        if any(
-            s in page_lower for s in ("security check", "captcha", "проверка безопасности")
-        ):
+        current_url = driver.current_url
+        current_url_lower = current_url.lower()
+        logger.info("Текущий URL после ожидания: %s", current_url)
+
+        # Если увидели checkpoint в URL — сразу считаем попытку неуспешной
+        if "checkpoint" in current_url_lower:
+            logger.warning(
+                "Завершаем поток: в URL обнаружен checkpoint (FB требует доп. проверку / блок). URL: %s",
+                current_url,
+            )
             return None
 
-        # Ожидание шага с вводом кода
-        code_input = None
-        try:
-            code_input = WebDriverWait(driver, config.EMAIL_CODE_WAIT_TIMEOUT).until(
-                EC.presence_of_element_located((By.NAME, "code"))
+        # confirmemail в URL в любом виде (confirmemail.php или путь с confirmemail)
+        has_confirmemail = "confirmemail" in current_url_lower
+        logger.info("confirmemail в URL: %s", "да" if has_confirmemail else "нет")
+
+        # Если в URL confirmemail — FB пропустил регистрацию и просит код с почты
+        if has_confirmemail:
+            logger.info("Ветка confirmemail: начинаем получение кода с почты")
+            logger.info(
+                "Ветка confirmemail: дополнительно ждём %s сек перед запросом письма",
+                config.AFTER_SUBMIT_WAIT_SEC,
             )
-        except TimeoutException:
-            # Может быть другой селектор или уже залогинило
-            try:
-                code_input = driver.find_element(By.NAME, "code")
-            except Exception:
-                pass
-        if code_input:
+            time.sleep(config.AFTER_SUBMIT_WAIT_SEC)
+            logger.info("Ветка confirmemail: вызываем get_code_callback()...")
             code = get_code_callback()
             if not code:
+                logger.warning("Завершаем поток: код с почты не получен (get_code_callback вернул пусто)")
                 return None
+            logger.info("Ветка confirmemail: код получен (%s символов), ищем поле ввода", len(code))
+            # Поле ввода кода: id=code_in_cliff, name=code, maxlength=5, префикс FB-
+            code_input = None
+            for by, val in [
+                (By.ID, "code_in_cliff"),
+                (By.NAME, "code"),
+                (By.CSS_SELECTOR, "input[aria-label*='FB-'][name='code']"),
+                (By.CSS_SELECTOR, "input#code_in_cliff"),
+            ]:
+                try:
+                    el = driver.find_element(by, val)
+                    if el.is_displayed():
+                        code_input = el
+                        logger.info("Ветка confirmemail: поле ввода кода найдено (селектор %s)", val)
+                        break
+                except Exception:
+                    continue
+            if not code_input:
+                logger.warning("Завершаем поток: поле ввода кода (code_in_cliff) не найдено на странице")
+                return None
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", code_input)
+            _human_delay()
             code_input.clear()
-            code_input.send_keys(code)
+            code_input.send_keys(code[:5])
+            _human_delay()
+            logger.info("Ветка confirmemail: код введён в поле, ищем кнопку «Продолжить»")
+            # Кнопка «Продолжить»: name=confirm, type=submit
             try:
-                driver.find_element(By.NAME, "confirm").click()
-            except Exception:
-                driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-            time.sleep(3)
-
-        # Ещё раз проверка на капчу после кода
-        if "security check" in driver.page_source.lower() or "проверка безопасности" in driver.page_source.lower():
+                confirm_btn = driver.find_element(By.NAME, "confirm")
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", confirm_btn)
+                _human_delay()
+                driver.execute_script("arguments[0].click();", confirm_btn)
+                logger.info("Ветка confirmemail: кнопка «Продолжить» нажата")
+            except Exception as e:
+                logger.warning("Ветка confirmemail: клик по name=confirm не удался (%s), пробуем submit", e)
+                try:
+                    driver.find_element(By.CSS_SELECTOR, "button[type='submit'][name='confirm']").click()
+                    logger.info("Ветка confirmemail: кнопка нажата через submit")
+                except Exception:
+                    pass
+            logger.info("Ветка confirmemail: ждём %s сек, затем сохраняем аккаунт", config.AFTER_SUBMIT_WAIT_SEC)
+            time.sleep(config.AFTER_SUBMIT_WAIT_SEC)
+        else:
+            logger.warning(
+                "Завершаем поток: в URL нет confirmemail (FB не пропустил регистрацию). URL был: %s",
+                current_url,
+            )
             return None
 
-        # Успех: собираем cookies
+        # Успех: собираем cookies и сохраняем аккаунт
+        logger.info("Регистрация успешна, собираем cookies")
         time.sleep(1)
         cookies = driver.get_cookies()
         return {
@@ -298,7 +402,8 @@ def register_facebook(
             "password": password,
             "cookies": cookies,
         }
-    except (TimeoutException, WebDriverException, Exception):
+    except (TimeoutException, WebDriverException, Exception) as e:
+        logger.exception("Завершаем поток: исключение при регистрации: %s", e)
         return None
 
 

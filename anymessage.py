@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """Клиент API AnyMessage Shop: заказ почты и получение сообщения (код подтверждения)."""
 
+import logging
 import os
 import re
 import time
 import requests
 
 import config
+
+logger = logging.getLogger(__name__)
 
 
 class AnyMessageError(Exception):
@@ -89,8 +92,16 @@ def get_message(token: str, activation_id: str, timeout_sec: int = None) -> str:
         r.raise_for_status()
         data = r.json()
         if data.get("status") == "success":
-            return data.get("message", "") or data.get("value", "")
+            value = data.get("value", "")
+            message = data.get("message", "")
+            logger.info(
+                "Ответ AnyMessage getmessage: status=success, value=%r, len(message)=%d",
+                value,
+                len(message or ""),
+            )
+            return (message or "") or value
         if data.get("value") != "wait message":
+            logger.warning("Ответ AnyMessage getmessage: status=error, value=%r, data=%s", data.get("value"), data)
             raise AnyMessageError("getmessage: " + str(data.get("value", data)))
         time.sleep(config.POLL_MESSAGE_INTERVAL)
     raise AnyMessageError("getmessage: таймаут, письмо не пришло")
@@ -99,17 +110,23 @@ def get_message(token: str, activation_id: str, timeout_sec: int = None) -> str:
 def extract_confirmation_code(html_or_text: str) -> str:
     """
     Извлечь код подтверждения Facebook из текста/HTML письма.
-    Facebook обычно присылает 6-значный код. Ищем число из 5–8 цифр как типичный код.
+    Поддерживает: FB-12345 (5 цифр), просто 5–8 цифр, код в ссылке.
+    Поле ввода принимает 5 символов (maxlength=5), вводим только цифры без префикса FB-.
     """
-    # Убираем HTML-теги для поиска по тексту
     text = re.sub(r"<[^>]+>", " ", html_or_text)
     text = re.sub(r"\s+", " ", text).strip()
-    # Типичный код Facebook — 6 цифр
+    # Код формата FB-12345 (5 цифр) — вводим только 5 цифр
+    match = re.search(r"FB-(\d{5})\b", html_or_text + " " + text, re.I)
+    if match:
+        return match.group(1)
+    # Просто 5 цифр (типичный код подтверждения)
+    match = re.search(r"\b(\d{5})\b", text)
+    if match:
+        return match.group(1)
     match = re.search(r"\b(\d{5,8})\b", text)
     if match:
-        return match.group(1)
-    # Альтернатива: код в ссылке
+        return match.group(1)[:5]
     match = re.search(r"code=(\d{5,8})", html_or_text, re.I)
     if match:
-        return match.group(1)
+        return match.group(1)[:5]
     return ""

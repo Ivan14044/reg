@@ -7,6 +7,7 @@
 
 import logging
 import os
+import random
 import sys
 import time
 
@@ -20,13 +21,15 @@ import anymessage
 import generators
 import fb_registration
 
-# Лог в консоль и при желании в файл
+# Лог в консоль и при желании в файл (включаем логи из fb_registration)
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
     handlers=[logging.StreamHandler(sys.stdout)],
 )
+logging.getLogger("fb_registration").setLevel(logging.INFO)
+logging.getLogger("anymessage").setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -58,19 +61,19 @@ def run_one_attempt(token: str) -> bool:
     """
     activation_id = None
     try:
-        # Доступные домены для facebook.com, выбираем первый с count > 0
+        # Доступные домены для facebook.com, выбираем случайный с count > 0
         quantity = anymessage.get_quantity(token, site=config.ANYMESSAGE_SITE)
-        domain = None
+        domains = []
         for d, info in quantity.items():
             if isinstance(info, dict) and info.get("count", 0) > 0:
-                domain = d
-                break
+                domains.append(d)
             if isinstance(info, (int, float)) and info > 0:
-                domain = d
-                break
-        if not domain:
+                domains.append(d)
+        if not domains:
             logger.warning("AnyMessage: нет доступных доменов для %s", config.ANYMESSAGE_SITE)
             return False
+        domain = random.choice(domains)
+        logger.info("Выбран домен для почты: %s (всего доступных: %d)", domain, len(domains))
         activation_id, email = anymessage.order_email(token, site=config.ANYMESSAGE_SITE, domain=domain)
         logger.info("Почта заказана: %s (id=%s)", email, activation_id)
     except anymessage.AnyMessageError as e:
@@ -81,8 +84,15 @@ def run_one_attempt(token: str) -> bool:
 
     def get_code():
         try:
+            logger.info("Ждём письмо от AnyMessage для активации %s", activation_id)
             msg = anymessage.get_message(token, activation_id)
-            return anymessage.extract_confirmation_code(msg)
+            logger.info("Письмо получено от AnyMessage (длина текста %d символов)", len(msg or ""))
+            code = anymessage.extract_confirmation_code(msg)
+            if not code:
+                logger.warning("Не удалось извлечь код из письма AnyMessage")
+            else:
+                logger.info("Код из письма извлечён: %s", code)
+            return code
         except anymessage.AnyMessageError as e:
             logger.warning("Получение кода из письма: %s", e)
             return ""
