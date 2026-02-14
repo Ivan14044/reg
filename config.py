@@ -10,6 +10,9 @@ ANYMESSAGE_TOKEN_ENV = "ANYMESSAGE_TOKEN"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REGISTERED_ACCOUNTS_FILE = os.path.join(SCRIPT_DIR, "registered_accounts.txt")
 
+# GUI: интервал автосохранения настроек (сек); сохраняет даже при остановке без закрытия окна
+GUI_SETTINGS_AUTOSAVE_INTERVAL_SEC = 30
+
 # Пауза между попытками регистрации (секунды)
 DELAY_BETWEEN_ATTEMPTS_SEC = 30
 
@@ -21,6 +24,10 @@ FB_SIGNUP_URL = "https://www.facebook.com/r.php?entry_point=login"
 
 # Таймауты ожидания элементов (секунды)
 ELEMENT_WAIT_TIMEOUT = 15
+# Пауза после загрузки r.php перед поиском баннера cookie (сек) — дать время отрендерить страницу и баннер
+COOKIE_CONSENT_PAGE_WAIT_SEC = 2
+# Ожидание появления баннера cookie (сек); если не появился — продолжаем без клика
+COOKIE_CONSENT_WAIT_TIMEOUT = 10
 EMAIL_CODE_WAIT_TIMEOUT = 120
 POLL_MESSAGE_INTERVAL = 5
 

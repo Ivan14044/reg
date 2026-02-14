@@ -200,6 +200,26 @@ class App:
         # Восстановление сохранённых настроек (после создания всех виджетов)
         self._load_gui_settings()
 
+        # Периодическое автосохранение (на случай остановки без закрытия окна)
+        self._schedule_autosave()
+
+    def _schedule_autosave(self):
+        """Запланировать следующее автосохранение настроек через N сек."""
+        try:
+            interval_ms = config.GUI_SETTINGS_AUTOSAVE_INTERVAL_SEC * 1000
+            self.root.after(interval_ms, self._autosave_tick)
+        except Exception:
+            pass
+
+    def _autosave_tick(self):
+        """Вызвать сохранение и снова запланировать автосохранение (если окно живо)."""
+        try:
+            if self.root.winfo_exists():
+                self._save_gui_settings()
+                self._schedule_autosave()
+        except Exception:
+            pass
+
     def _load_gui_settings(self):
         """Загрузить настройки из gui_settings.json и применить к виджетам."""
         if not os.path.isfile(GUI_SETTINGS_FILE):
@@ -207,7 +227,9 @@ class App:
         try:
             with open(GUI_SETTINGS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError) as e:
+            import sys
+            print("[GUI] Не удалось загрузить настройки из %s: %s" % (GUI_SETTINGS_FILE, e), file=sys.stderr)
             return
         if not isinstance(data, dict):
             return
@@ -269,8 +291,9 @@ class App:
         try:
             with open(GUI_SETTINGS_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
-        except OSError:
-            pass
+        except OSError as e:
+            import sys
+            print("[GUI] Не удалось сохранить настройки в %s: %s" % (GUI_SETTINGS_FILE, e), file=sys.stderr)
 
     def on_reg_mode_change(self):
         """Показать блок доменов (email) или блок страна/макс.цена (phone)."""

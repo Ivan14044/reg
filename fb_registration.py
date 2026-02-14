@@ -142,6 +142,73 @@ def _find_input(driver, names: list, placeholders: list = None):
 _MONTH_VISIBLE = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
+def _wait_page_ready(driver: webdriver.Chrome, timeout: int = 15) -> None:
+    """Дождаться готовности страницы (document.readyState == complete) и короткой паузы для динамического контента."""
+    try:
+        WebDriverWait(driver, timeout).until(
+            lambda d: d.execute_script("return document.readyState") == "complete"
+        )
+    except TimeoutException:
+        pass
+    _human_delay()
+
+
+def _dismiss_cookie_consent(driver: webdriver.Chrome) -> None:
+    """Если на странице есть баннер «Разрешить все cookie» — кликнуть по нему; иначе ничего не делать."""
+    # Сначала даём странице и баннеру время отрендериться
+    page_wait = getattr(config, "COOKIE_CONSENT_PAGE_WAIT_SEC", 2)
+    time.sleep(page_wait)
+    # Варианты селектора: точный текст и варианты с contains (на случай разного форматирования)
+    xpaths = [
+        '//span[normalize-space(.)="Разрешить все cookie"]',
+        '//*[normalize-space(.)="Разрешить все cookie"]',
+        '//span[contains(text(), "Разрешить все cookie")]',
+        '//*[contains(text(), "Разрешить все cookie")]',
+    ]
+    timeout = config.COOKIE_CONSENT_WAIT_TIMEOUT
+    deadline = time.time() + timeout
+    el = None
+    while time.time() < deadline:
+        for xpath in xpaths:
+            try:
+                candidates = driver.find_elements(By.XPATH, xpath)
+                for c in candidates:
+                    if c.is_displayed():
+                        el = c
+                        break
+                if el:
+                    break
+            except Exception:
+                pass
+        if el:
+            break
+        time.sleep(0.5)
+    if not el or not el.is_displayed():
+        return
+    # Кликабельный элемент: сам span или родитель (кнопка/ссылка)
+    click_target = el
+    try:
+        parent = el.find_element(By.XPATH, "..")
+        if parent.is_displayed():
+            tag = parent.tag_name.lower()
+            role = parent.get_attribute("role") or ""
+            if tag in ("button", "a") or role == "button":
+                click_target = parent
+    except Exception:
+        pass
+    try:
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", click_target)
+        time.sleep(random.uniform(0.3, 0.7))
+        try:
+            click_target.click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", click_target)
+        logger.info("Клик по «Разрешить все cookie»")
+        _human_delay()
+    except Exception as e:
+        logger.debug("Клик по баннеру cookie не удался: %s", e)
+
+
 def _select_birthday(driver: webdriver.Chrome, day: int, month: int, year: int):
     """Выбор даты рождения: day, month, year. Сначала birthday_*, потом day/month/year. Скролл и пауза."""
     # Порядок как на странице: день, месяц, год
@@ -338,8 +405,11 @@ def register_facebook(
     """
     try:
         driver.get(config.FB_SIGNUP_URL)
+        # Дождаться полной загрузки страницы перед поиском баннера и полей формы
+        _wait_page_ready(driver, timeout=config.ELEMENT_WAIT_TIMEOUT)
         wait = WebDriverWait(driver, config.ELEMENT_WAIT_TIMEOUT)
-        _human_delay()
+        # Закрытие баннера cookie, если он появился (внутри — доп. пауза и ожидание до 10 сек)
+        _dismiss_cookie_consent(driver)
         logger.info("Форма регистрации открыта, начинаем заполнение")
 
         data = {
