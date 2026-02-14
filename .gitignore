@@ -1,6 +1,7 @@
 # Секреты и данные
 .env
 registered_accounts.txt
+gui_settings.json
 
 # Python
 __pycache__/

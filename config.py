@@ -56,6 +56,22 @@ PROXY_FILE_ENV = "FB_PROXY_FILE"
 # Протокол для прокси (по ТЗ socks5)
 PROXY_PROTOCOL = "socks5"
 
+# Режим регистрации: email (AnyMessage) | phone (Grizzly SMS)
+FB_REG_MODE_ENV = "FB_REG_MODE"
+
+# Grizzly SMS API (регистрация по номеру)
+GRIZZLY_API_KEY_ENV = "GRIZZLY_API_KEY"
+GRIZZLY_BASE_URL = "https://api.grizzlysms.com/stubs/handler_api.php"
+GRIZZLY_SERVICE_FB = "fb"
+# Переменные окружения для номера: страна (код или "any"), макс. цена
+FB_PHONE_COUNTRY_ENV = "FB_PHONE_COUNTRY"
+FB_PHONE_MAX_PRICE_ENV = "FB_PHONE_MAX_PRICE"
+# Таймаут ожидания SMS и интервал опроса getStatus (секунды)
+SMS_CODE_WAIT_TIMEOUT = 120
+SMS_POLL_INTERVAL = 5
+# При отсутствии номеров (NO_NUMBERS): пауза перед повторной попыткой getNumber (секунды)
+GRIZZLY_GET_NUMBER_RETRY_DELAY_SEC = 5
+
 # Домены для почты: переменная окружения, список через запятую (пусто = все доступные)
 FB_EMAIL_DOMAINS_ENV = "FB_EMAIL_DOMAINS"
 
@@ -63,3 +79,58 @@ FB_EMAIL_DOMAINS_ENV = "FB_EMAIL_DOMAINS"
 FB_THREADS_ENV = "FB_THREADS"
 FB_THREADS_MIN = 1
 FB_THREADS_MAX = 10
+
+# Префикс строки в stdout для передачи счётчиков в GUI (успешно/неуспешно)
+FB_STATS_PREFIX = "[FB_STATS]"
+
+# Уникальное разрешение окна на поток (fingerprint): список (width, height) для выбора N разных
+# Каждый поток получает одно закреплённое разрешение на все свои попытки
+FB_WINDOW_SIZES = [
+    (1280, 720),
+    (1366, 768),
+    (1440, 900),
+    (1536, 864),
+    (1400, 900),
+    (1600, 900),
+    (1280, 800),
+    (1920, 1080),
+    (1200, 800),
+    (1512, 982),
+]
+
+# Профили fingerprint на поток: UA + таймзона (язык не меняем — скрипт завязан на RU/EN интерфейсе)
+# Размер окна подставляется из FB_WINDOW_SIZES по индексу потока при сборке profiles в main
+FB_FINGERPRINT_PROFILES = [
+    {
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "timezone_id": "America/New_York",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        "timezone_id": "Europe/London",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "timezone_id": "Europe/Berlin",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        "timezone_id": "Europe/Moscow",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
+        "timezone_id": "America/Chicago",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
+        "timezone_id": "Asia/Tokyo",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+        "timezone_id": "Europe/Paris",
+    },
+    {
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+        "timezone_id": "Australia/Sydney",
+    },
+]

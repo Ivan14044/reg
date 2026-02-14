@@ -68,12 +68,20 @@ def _human_type(driver: webdriver.Chrome, element, text: str):
     _human_delay()
 
 
-def create_driver(proxy: Optional[dict] = None):
+def create_driver(
+    proxy: Optional[dict] = None,
+    window_size: Optional[tuple[int, int]] = None,
+    user_agent: Optional[str] = None,
+    timezone_id: Optional[str] = None,
+):
     """Создать Chrome в режиме инкогнито, видимый.
 
     proxy — dict с полями host/port/user/password или None.
     Если есть user и password — запускается локальный мост (pproxy), Chrome подключается к 127.0.0.1.
     Иначе — прямой --proxy-server=socks5://host:port. Протокол в config.PROXY_PROTOCOL.
+    window_size — (width, height) для уникального fingerprint потока; если задано — --window-size=w,h.
+    user_agent — строка User-Agent для подмены отпечатка (язык интерфейса не меняем).
+    timezone_id — IANA таймзона (CDP Emulation.setTimezoneOverride); при ошибке CDP логируем и продолжаем.
     """
     opts = Options()
     opts.add_argument("--incognito")
@@ -81,6 +89,11 @@ def create_driver(proxy: Optional[dict] = None):
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-blink-features=AutomationControlled")
     opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+    if window_size:
+        w, h = window_size
+        opts.add_argument(f"--window-size={w},{h}")
+    if user_agent:
+        opts.add_argument("--user-agent=" + user_agent)
 
     bridge_stop = None
     if proxy:
@@ -97,6 +110,11 @@ def create_driver(proxy: Optional[dict] = None):
 
     driver = webdriver.Chrome(options=opts)
     driver.implicitly_wait(3)
+    if timezone_id:
+        try:
+            driver.execute_cdp_cmd("Emulation.setTimezoneOverride", {"timezoneId": timezone_id})
+        except Exception as e:
+            logger.warning("Не удалось задать таймзону %s через CDP: %s", timezone_id, e)
     if bridge_stop is not None:
         driver._proxy_bridge_stop = bridge_stop
     return driver
@@ -404,6 +422,22 @@ def register_facebook(
             )
             return None
 
+        # Проверка текста на странице после нажатия «Зарегистрироваться»
+        try:
+            page_text = driver.find_element(By.TAG_NAME, "body").text
+            if "Попробуйте другой или используйте для регистрации" in page_text:
+                logger.warning(
+                    "Завершаем поток: на странице обнаружен текст «Попробуйте другой или используйте для регистрации»"
+                )
+                return None
+            if "Этот номер связан с другим аккаунтом" in page_text:
+                logger.warning(
+                    "Завершаем поток: на странице обнаружен текст «Этот номер связан с другим аккаунтом»"
+                )
+                return {"error": "number_linked_to_other_account"}
+        except Exception:
+            pass
+
         # confirmemail в URL в любом виде (confirmemail.php или путь с confirmemail)
         has_confirmemail = "confirmemail" in current_url_lower
         logger.info("confirmemail в URL: %s", "да" if has_confirmemail else "нет")
@@ -419,8 +453,8 @@ def register_facebook(
             logger.info("Ветка confirmemail: вызываем get_code_callback()...")
             code = get_code_callback()
             if not code:
-                logger.warning("Завершаем поток: код с почты не получен (get_code_callback вернул пусто)")
-                return None
+                logger.warning("Завершаем поток: код (SMS/почта) не получен (get_code_callback вернул пусто)")
+                return {"error": "code_not_received"}
             logger.info("Ветка confirmemail: код получен (%s символов), ищем поле ввода", len(code))
             # Поле ввода кода: id=code_in_cliff, name=code, maxlength=5, префикс FB-
             code_input = None

@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timedelta
 
 
-# Списки женских имён и фамилий (латиница, подходят для Facebook). Расширенные пулы для рандомизации.
+# Реальные английские (UK/US) женские имена. Большой пул для рандомизации.
 FEMALE_FIRST_NAMES = [
     "Emma", "Olivia", "Ava", "Sophia", "Isabella", "Mia", "Charlotte", "Amelia",
     "Harper", "Evelyn", "Abigail", "Emily", "Ella", "Elizabeth", "Camila",
@@ -21,10 +21,24 @@ FEMALE_FIRST_NAMES = [
     "Reagan", "Hadley", "Bella", "Skylar", "Paisley", "Ellie", "Katherine",
     "Sophie", "Josephine", "Emerson", "Adalynn", "Natalia", "Brooklyn", "Vivian",
     "Madeline", "Brielle", "Rylee", "Jade", "Athena", "Liliana", "Khloe",
-    "Alexandra", "Isla", "Eden", "Valentina", "Arya", "Clara", "Melanie",
-    "Mackenzie", "Reagan", "Adalyn", "Lyla", "Alina", "Kylie", "Alyssa",
+    "Alexandra", "Isla", "Valentina", "Arya", "Clara", "Melanie", "Mackenzie",
+    "Adalyn", "Lyla", "Alina", "Kylie", "Alyssa", "Margaret", "Jennifer",
+    "Linda", "Barbara", "Susan", "Jessica", "Ashley", "Amanda", "Brittany",
+    "Samantha", "Nicole", "Rachel", "Lauren", "Megan", "Stephanie", "Heather",
+    "Christina", "Rebecca", "Michelle", "Kimberly", "Amy", "Angela", "Melissa",
+    "Laura", "Kelly", "Mary", "Patricia", "Nancy", "Betty", "Helen", "Sandra",
+    "Donna", "Carol", "Ruth", "Sharon", "Cynthia", "Kathleen", "Deborah",
+    "Pamela", "Janet", "Diane", "Julie", "Joyce", "Gloria", "Jean", "Rose",
+    "Catherine", "Ann", "Marie", "Frances", "Judy", "Joy", "Diana", "Judith",
+    "Martha", "Christine", "Brenda", "Jane", "Kathryn", "Maria", "Teresa",
+    "Sara", "Janice", "Doris", "Marilyn", "Andrea", "Cheryl", "Mildred",
+    "Joan", "Virginia", "Lois", "Phyllis", "Norma", "Paula", "Annie",
+    "Peggy", "Crystal", "Gladys", "Rita", "Dawn", "Connie", "Florence",
+    "Tracy", "Edna", "Tiffany", "Carmen", "Rosa", "Cindy", "Wendy", "Edith",
+    "Sherry", "Sylvia", "Thelma", "Shannon", "Sheila", "Ethel", "Ellen", "Marsha",
 ]
 
+# Реальные английские (UK/US) фамилии. Большой пул без дубликатов.
 FEMALE_LAST_NAMES = [
     "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
     "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson",
@@ -41,12 +55,28 @@ FEMALE_LAST_NAMES = [
     "Alvarez", "Castillo", "Sanders", "Patel", "Myers", "Long", "Ross", "Foster",
     "Jimenez", "Powell", "Jenkins", "Perry", "Russell", "Sullivan", "Bell",
     "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher", "Vasquez",
-    "Simmons", "Romero", "Jordan", "Alexander", "Riley", "Griffin", "Diaz",
-    "Hayes", "Myers", "Ford", "Hamilton", "Graham", "Sullivan", "Wallace",
-    "Woods", "Cole", "West", "Jordan", "Owens", "Reynolds", "Fisher", "Ellis",
-    "Harrison", "Gibson", "McDonald", "Cruz", "Marshall", "Ortiz", "Gomez",
-    "Murray", "Freeman", "Wells", "Webb", "Simpson", "Stevens", "Tucker",
-    "Porter", "Hunter", "Hicks", "Crawford", "Boyd", "Mason", "Morales",
+    "Simmons", "Romero", "Jordan", "Alexander", "Riley", "Griffin", "Hayes",
+    "Ford", "Hamilton", "Graham", "Wallace", "Woods", "Cole", "West", "Owens",
+    "Reynolds", "Ellis", "Harrison", "Gibson", "McDonald", "Marshall", "Murray",
+    "Freeman", "Wells", "Webb", "Simpson", "Stevens", "Tucker", "Porter",
+    "Hunter", "Hicks", "Crawford", "Boyd", "Mason", "Holmes", "Palmer", "Duncan",
+    "Burns", "Nicholson", "Fleming", "Barker", "Davidson", "Barber", "Lloyd",
+    "Chambers", "Ferguson", "Barton", "Lambert", "Holland", "Fuller", "Sharp",
+    "Burgess", "Lawson", "Cross", "Hopkins", "Newman", "Ball", "Berry",
+    "Gregory", "Hunt", "Black", "Kennedy", "Stone", "Hawkins", "Dunn", "Perkins",
+    "Hudson", "Spencer", "Gardner", "Stephens", "Payne", "Pierce", "Matthews",
+    "Wagner", "Watkins", "Larson", "Carlson", "Harper", "George", "Greene",
+    "Burke", "Guzman", "Morrison", "Munoz", "Jacobs", "Obrien", "Franklin",
+    "Lynch", "Bishop", "Carr", "Salazar", "Austin", "Mendez", "Gilbert",
+    "Jensen", "Williamson", "Montgomery", "Harvey", "Oliver", "Howell", "Dean",
+    "Hanson", "Weber", "Garrett", "Sims", "Wheeler", "Lane", "Johnston",
+    "Warren", "Banks", "Mills", "Owen", "Reeves", "Fox", "Holt", "Schultz",
+    "McCarthy", "Curtis", "Briggs", "Parks", "Norris", "Brady", "Benson",
+    "Bowen", "Cummings", "Hines", "Baldwin", "Griffith", "Valdez", "Hubbard",
+    "Becker", "Todd", "Gallegos", "Acosta", "Luna", "Strickland", "Townsend",
+    "Potter", "Goodwin", "Walton", "Rowe", "Hampton", "Ortega", "Patton",
+    "Swanson", "Joseph", "Francis", "Goodman", "Maldonado", "Yates", "Beck",
+    "Andersen", "Buckley",
 ]
 
 
